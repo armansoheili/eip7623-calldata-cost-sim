@@ -226,6 +226,32 @@ def floor_binds(data: bytes, execution_gas: int = 0,
     return other < (TOTAL_COST_FLOOR_PER_TOKEN - STANDARD_TOKEN_COST) * tokens
 
 
+def floor_threshold_execution(data: bytes, is_creation: bool = False,
+                              access_list_addresses: int = 0,
+                              access_list_keys: int = 0) -> int:
+    """Execution gas at which the floor stops binding for this transaction.
+
+    The floor binds while ``execution + creation + access_list < 6 * tokens``,
+    so the threshold is ``6 * tokens - creation_cost - access_list_cost``
+    (clamped at 0: with a big creation surcharge the floor may never bind).
+    Below the threshold the transaction pays 10/40 per calldata byte; at or
+    above it, the old 4/16 pricing applies.
+
+    >>> floor_threshold_execution(b"\\xff" * 1000)
+    24000
+    >>> floor_threshold_execution(b"\\xff" * 1000, access_list_addresses=1, access_list_keys=2)
+    17800
+    >>> floor_threshold_execution(b"\\x60\\x60" * 16, is_creation=True)
+    0
+    >>> gas_used(b"\\xff" * 1000, execution_gas=floor_threshold_execution(b"\\xff" * 1000))
+    61000
+    """
+    tokens = tokens_in_calldata(data)
+    other = ((creation_cost(data) if is_creation else 0)
+             + access_list_cost(access_list_addresses, access_list_keys))
+    return max(0, (TOTAL_COST_FLOOR_PER_TOKEN - STANDARD_TOKEN_COST) * tokens - other)
+
+
 def classify(data: bytes, execution_gas: int = 0,
              is_creation: bool = False) -> str:
     """Classify a transaction as ``"data-heavy"`` or ``"compute-heavy"``.
